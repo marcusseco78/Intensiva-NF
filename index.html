@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c6b74">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Intensiva — NFS-e</title>
+<style>
+:root{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f7f7;color:#152326}
+*{box-sizing:border-box}body{margin:0}.top{background:#0c4a51;color:#fff;padding:18px 16px;position:sticky;top:0;z-index:3}
+.top b{font-size:1.1rem}.top small{display:block;opacity:.82;margin-top:2px}
+main{max-width:900px;margin:auto;padding:16px}.card{background:#fff;border:1px solid #dce5e6;border-radius:18px;padding:18px;margin-bottom:16px;box-shadow:0 8px 28px #0000000b}
+h1,h2,h3{margin-top:0}label{display:block;margin:13px 0;font-weight:650}input,textarea,select{width:100%;margin-top:7px;padding:12px;border:1px solid #b8c8ca;border-radius:11px;font:inherit;background:#fff}
+textarea{resize:vertical}.btn{width:100%;padding:14px;border:0;border-radius:12px;background:#0c6b74;color:#fff;font-weight:800;font-size:1rem}.btn.secondary{background:#eaf3f4;color:#0c4a51}.btn:disabled{opacity:.45}
+.muted{color:#65777a;font-size:.92rem}.hidden{display:none}.badge{display:inline-block;background:#fff3cd;color:#755600;padding:7px 10px;border-radius:999px;font-size:.75rem;font-weight:800;margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.tile{background:#f5f8f8;border-radius:12px;padding:11px}.tile small{display:block;color:#667}.tile strong{font-size:1.02rem}
+.ok{color:#176b3a}.warn{color:#8a5b00}.row{display:flex;gap:8px}.row>*{flex:1}
+pre{white-space:pre-wrap;background:#f5f8f8;border-radius:10px;padding:10px;overflow:auto}
+@media(min-width:700px){.grid{grid-template-columns:repeat(5,1fr)}}
+</style>
+</head>
+<body>
+<div class="top"><b>INTENSIVA • NFS-e</b><small>Assistente de faturamento</small><span class="badge">SIMULAÇÃO — NÃO EMITE NOTA</span></div>
+<main>
+<section class="card">
+<h1>Pedido do hospital</h1>
+<p class="muted">Cole o assunto e o corpo do e-mail. Para HSI, anexe os PDFs de repasse.</p>
+<label>Assunto do e-mail<input id="subject" placeholder="Repasse 25260 Intensiva Cuidados Críticos Neonatais LTDA"></label>
+<label>Corpo do e-mail<textarea id="email" rows="9" placeholder="Cole aqui o pedido..."></textarea></label>
+<label>PDFs do pedido<input id="pdfs" type="file" accept="application/pdf" multiple></label>
+<button class="btn" id="analyze">Interpretar pedido</button>
+<p id="pdfStatus" class="muted"></p>
+</section>
+
+<section class="card hidden" id="result">
+<h2 id="hospital"></h2>
+<p id="filename" class="muted"></p>
+<div class="grid">
+<div class="tile"><small>Bruto</small><strong id="gross">—</strong></div>
+<div class="tile"><small>IRRF</small><strong id="irrf">—</strong></div>
+<div class="tile"><small>PIS/COFINS/CSLL</small><strong id="social">—</strong></div>
+<div class="tile"><small>ISS</small><strong id="iss">—</strong></div>
+<div class="tile"><small>Líquido</small><strong id="liquid">—</strong></div>
+</div>
+<p id="check"></p>
+<label>Descrição da NFS-e<textarea id="description" rows="14"></textarea></label>
+<details><summary>Dados fiscais fixos</summary><pre id="fiscal"></pre></details>
+<div class="row">
+<button class="btn secondary" id="copyDesc">Copiar descrição</button>
+<button class="btn secondary" id="copyName">Copiar nome</button>
+</div>
+</section>
+
+<section class="card">
+<h3>Importante</h3>
+<p class="muted">Esta versão roda 100% no navegador e pode ser hospedada no GitHub Pages. Ela interpreta e prepara os dados, mas não transmite NFS-e. A emissão real exigirá uma camada segura no servidor para certificado digital e API da SEFIN.</p>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs" type="module"></script>
+<script type="module">
+import * as pdfjsLib from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
+
+const $=id=>document.getElementById(id);
+const brMoney=s=>Number(String(s||'').replace(/[^\d,.-]/g,'').replace(/\./g,'').replace(',','.'))||0;
+const brl=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(n||0));
+const clean=s=>String(s||'').replace(/[\\/:*?"<>|]/g,'-').replace(/\s+/g,' ').trim();
+
+async function pdfText(file){
+  const data=new Uint8Array(await file.arrayBuffer());
+  const pdf=await pdfjsLib.getDocument({data}).promise;
+  let out='';
+  for(let i=1;i<=pdf.numPages;i++){
+    const page=await pdf.getPage(i), c=await page.getTextContent();
+    out += c.items.map(x=>x.str).join(' ')+'\n';
+  }
+  return out;
+}
+function detect(text){
+  const t=text.toLowerCase();
+  if(t.includes('82.654.088/0001-20')||t.includes('fundação hospitalar de blumenau')||t.includes('uti neonatal')) return 'HSA';
+  if(t.includes('60.922.168/0052-26')||t.includes('hospital santa isabel')||t.includes('repasse')) return 'HSI';
+  return 'UNKNOWN';
+}
+function parseHSA(text){
+  const items=[]; let m;
+  const rx=/Servi[cç]os\s+m[eé]dicos\s+prestados\s+UTI\s+Neonatal\s+(I{1,2})\s*-\s*(\d{2}\/\d{4})\s*-\s*([\d.,]+)\s*horas[\s\S]{0,120}?Valor\s*R\$\s*([\d.]+,\d{2})/gi;
+  while((m=rx.exec(text))) items.push({unit:`UTI Neonatal ${m[1]}`,competence:m[2],hours:Number(m[3].replace(',','.')),value:brMoney(m[4])});
+  const total=brMoney((text.match(/VALOR\s+TOTAL\s+DA\s+NF\s*:\s*R\$\s*([\d.]+,\d{2})/i)||[])[1])||items.reduce((s,x)=>s+x.value,0);
+  const competence=items[0]?.competence||(text.match(/(\d{2}\/\d{4})/)||[])[1]||'';
+  const description=items.map(i=>`SERVIÇOS MÉDICOS PRESTADOS ${i.unit.toUpperCase()} - ${i.competence} - ${String(i.hours).replace('.',',')} HORAS - DR. MARCUS VINICIUS NOGUEIRA SECO VALOR ${brl(i.value)}`).join('\n')+(items.length?`\nVALOR TOTAL DA NF: ${brl(total)}\nDADOS BANCÁRIOS: BANCO: 260 - NU PAGAMENTOS S.A / AGÊNCIA: 0001 / C.C. 38945830-5`:'');
+  const [mm,yyyy]=competence.split('/');
+  return {profile:'HSA',total,competence,description,filename:`HSA UTI 1 E 2 ${mm||'MM'}-${yyyy||'AAAA'}.pdf`,irrf:0,social:0,iss:0,liquid:total,ok:items.length>0&&total>0};
+}
+function parseHSI(email,pdfs,subject){
+  const all=[email,...pdfs].join('\n');
+  const repasse=(all.match(/Repasse\s*:?\s*(\d{4,})/i)||[])[1]||'';
+  const contrato=(email.match(/CT#?\s*(\d+)/i)||all.match(/CT#?\s*(\d+)/i)||[])[1]||'';
+  const venc=(email.match(/VENCIMENTO#?\s*(\d{2}\/\d{2}\/\d{4})/i)||[])[1]||'';
+  const cc=(email.match(/CC#?\s*(\d+)/i)||[])[1]||'52';
+  const total=brMoney((all.match(/(?:Total Bruto|Valor Repasse|Total Repasse)\s*:?\s*([\d.]+,\d{2})/i)||[])[1]);
+  const irrf=brMoney((all.match(/RETENCAO IMPOSTO DE RENDA PJ\s+([\d.]+,\d{2})/i)||[])[1]);
+  const iss=brMoney((all.match(/RETENCAO ISS\s+([\d.]+,\d{2})/i)||[])[1]);
+  const social=brMoney((all.match(/RETENCAO PIS\/COFINS\/CSLL\s+([\d.]+,\d{2})/i)||[])[1]);
+  const liquid=brMoney((all.match(/(?:Valor [Ll][íi]quido(?: Repasse)?|Valor a repassar)\s*:?\s*([\d.]+,\d{2})/i)||[])[1]);
+  const patients=[];
+  const lineRx=/UNIMED\s+\d+\s+\d+\s+([A-Za-zÀ-ÿ\s]+?)\s+(\d{2}\/\d{2}\/\d{4})\s+\d{2}\/\d{2}\/\d{4}\s+\d{4,}\s+(.+?)\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})\s+100,00/g;
+  let m; while((m=lineRx.exec(all))) patients.push({name:m[1].trim(),date:m[2],plan:m[3].trim(),value:brMoney(m[5])});
+  const description=[
+    contrato&&`CT #${contrato}`,venc&&`VENCIMENTO # ${venc}`,`CC #${cc}`,repasse&&`REPASSE ${repasse}`,
+    'Serviços prestados de pediatria em sala de parto e alojamento conjunto Marcus Vinicius Nogueira Seco',
+    ...patients.map(p=>`${p.name} ${p.date} ${p.plan} ${p.value.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`),
+    total&&`Total ${total.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`,
+    'DADOS BANCÁRIOS: BANCO: 260 - NU PAGAMENTOS S.A / AGÊNCIA: 0001 / C.C. 38945830-5'
+  ].filter(Boolean).join('\n');
+  const expected=Number((total-irrf-iss-social).toFixed(2));
+  return {profile:'HSI',total,irrf,iss,social,liquid:liquid||expected,description,filename:clean(subject||`Repasse ${repasse} Intensiva Cuidados Críticos Neonatais LTDA`)+'.pdf',ok:total>0&&(!liquid||Math.abs(expected-liquid)<.02)};
+}
+$('analyze').onclick=async()=>{
+  $('analyze').disabled=true;$('analyze').textContent='Lendo...';$('pdfStatus').textContent='';
+  try{
+    const subject=$('subject').value.trim(), email=$('email').value;
+    const pdfs=[]; for(const f of $('pdfs').files){$('pdfStatus').textContent=`Lendo ${f.name}...`;pdfs.push(await pdfText(f))}
+    const profile=detect([subject,email,...pdfs].join('\n'));
+    if(profile==='UNKNOWN') throw new Error('Não consegui reconhecer HSA ou HSI.');
+    const r=profile==='HSA'?parseHSA([subject,email,...pdfs].join('\n')):parseHSI(email,pdfs,subject);
+    const fiscal=profile==='HSA'
+      ? {tomador:'FUNDAÇÃO HOSPITALAR DE BLUMENAU',cnpj:'82.654.088/0001-20',codigo:'04.03.03',nbs:'1.2301.22.00',iss:'2% retido pelo tomador'}
+      : {tomador:'ASSOCIAÇÃO CONGREGAÇÃO DE SANTA CATARINA',cnpj:'60.922.168/0052-26',codigo:'04.03.01',nbs:'1.2301.22.00',iss:'2% retido pelo tomador'};
+    $('result').classList.remove('hidden');$('hospital').textContent=profile==='HSA'?'HSA — Hospital Santo Antônio':'HSI — Hospital Santa Isabel';
+    $('filename').textContent='Nome do PDF: '+r.filename;$('gross').textContent=brl(r.total);$('irrf').textContent=brl(r.irrf);$('social').textContent=brl(r.social);$('iss').textContent=brl(r.iss);$('liquid').textContent=brl(r.liquid);
+    $('description').value=r.description;$('fiscal').textContent=JSON.stringify(fiscal,null,2);$('check').className=r.ok?'ok':'warn';$('check').textContent=r.ok?'✓ Dados básicos consistentes':'⚠ Revise os dados antes de emitir';
+    window.currentResult=r;$('pdfStatus').textContent='';
+  }catch(e){alert(e.message)}finally{$('analyze').disabled=false;$('analyze').textContent='Interpretar pedido'}
+};
+$('copyDesc').onclick=()=>navigator.clipboard.writeText($('description').value);
+$('copyName').onclick=()=>navigator.clipboard.writeText((window.currentResult||{}).filename||'');
+if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body>
+</html>

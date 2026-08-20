@@ -1,0 +1,9 @@
+{
+  "name": "Intensiva NFS-e",
+  "short_name": "Intensiva NF",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f7f7",
+  "theme_color": "#0c6b74",
+  "icons": []
+}
