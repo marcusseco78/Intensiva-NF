@@ -1,0 +1,77 @@
+{
+  "issuer": {
+    "cnpj": "53546549000142",
+    "xNome": "INTENSIVA CUIDADOS CRITICOS NEONATAIS LTDA",
+    "im": "170139",
+    "cLocEmi": "4202404",
+    "municipio": "Blumenau/SC",
+    "serie": "1601",
+    "opSimpNac": "1",
+    "regEspTrib": "0"
+  },
+  "HSA": {
+    "label": "Hospital Santo Antônio",
+    "taker": {
+      "CNPJ": "82654088000120",
+      "xNome": "FUNDACAO HOSPITALAR DE BLUMENAU",
+      "IM": "7025",
+      "email": "ARQUIVONFE@HSAN.COM.BR",
+      "fone": "4732314040",
+      "end": {
+        "endNac": {"cMun": "4202404", "CEP": "89015200"},
+        "xLgr": "RUA ITAJAI",
+        "nro": "545",
+        "xCpl": "E 520",
+        "xBairro": "VORSTADT"
+      }
+    },
+    "service": {
+      "cTribNac": "040303",
+      "cNBS": "123012200",
+      "cLocPrestacao": "4202404",
+      "label": "UTI Neonatal"
+    },
+    "tax": {
+      "issRate": "2.0000",
+      "irrfRate": "1.5000",
+      "pisRate": "0.6500",
+      "cofinsRate": "3.0000",
+      "csllRate": "1.0000",
+      "pisCofinsCst": "01",
+      "tpRetPisCofins": "3",
+      "issRetention": "2"
+    }
+  },
+  "HSI": {
+    "label": "Hospital Santa Isabel",
+    "taker": {
+      "CNPJ": "60922168005226",
+      "xNome": "ASSOCIACAO CONGREGACAO DE SANTA CATARINA",
+      "IM": "108862",
+      "email": "notasfiscais@redesc.org.br",
+      "fone": "4733211401",
+      "end": {
+        "endNac": {"cMun": "4202404", "CEP": "89010906"},
+        "xLgr": "MARECHAL FLORIANO PEIXOTO 300",
+        "nro": "300",
+        "xBairro": "BOM RETIRO"
+      }
+    },
+    "service": {
+      "cTribNac": "040301",
+      "cNBS": "123012200",
+      "cLocPrestacao": "4202404",
+      "label": "Pediatria hospitalar"
+    },
+    "tax": {
+      "issRate": "2.0000",
+      "irrfRate": "1.5000",
+      "pisRate": "0.6500",
+      "cofinsRate": "3.0000",
+      "csllRate": "1.0000",
+      "pisCofinsCst": "01",
+      "tpRetPisCofins": "3",
+      "issRetention": "2"
+    }
+  }
+}

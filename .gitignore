@@ -1,0 +1,10 @@
+﻿backend/node_modules/
+backend/.env
+frontend/node_modules/
+backup-*/
+output/
+tmp/
+*.log
+
+server-backup-*.js
+
