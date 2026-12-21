@@ -798,6 +798,21 @@ app.post('/obligations/:id/send-proof',requireKey,async(req,res)=>{
     res.json({ok:true,history:next});
   }catch(e){res.status(502).json({ok:false,error:e.message})}
 });
+app.post('/obligations/:id/attach-darf',requireKey,async(req,res)=>{
+  try{
+    const id=String(req.params.id||''),attachments=Array.isArray(req.body?.attachments)?req.body.attachments:[];
+    if(!/^[A-Za-z0-9_-]+$/.test(id))return res.status(400).json({error:'Identificador inválido.'});
+    if(!attachments.length||attachments.length>5)return res.status(400).json({error:'Anexe a nova DARF em PDF ou imagem.'});
+    let total=0;for(const item of attachments){if(!/^(application\/pdf|image\/(?:png|jpeg|webp))$/i.test(String(item.mimeType||'')))return res.status(400).json({error:'Use a DARF em PDF, PNG, JPG ou WEBP.'});total+=Buffer.byteLength(String(item.data||''),'base64');}
+    if(total>18*1024*1024)return res.status(400).json({error:'A nova DARF ultrapassa 18 MB.'});
+    const {message,headers,body,pdfs}=await gmailFullMessage(id,false),history=await orderStatus(id),assessment=await assessFiscalMessage(id,{from:headers.from,subject:headers.subject,body,pdfs,history});
+    const recipients=requestedReplyRecipients(body,headers.from);if(!recipients.length)throw new Error('Não foi possível identificar um destinatário seguro para a resposta.');
+    const raw=multipartProofReply({to:recipients,subject:replySubject(headers.subject),text:String(req.body?.text||'Segue a DARF reemitida, com novo vencimento.').slice(0,5000),attachments,messageId:headers['message-id'],references:headers.references});
+    const sent=await googleApi('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({raw:encodeBase64Url(raw),threadId:message.threadId})});
+    const next=await saveOrderStatus(id,{status:'darf_reemitida',kind:'obligation',obligationType:assessment.obligationType,competence:assessment.competence,dueDate:assessment.dueDate,newDarfAttachedAt:new Date().toISOString(),newDarfNames:attachments.map(x=>String(x.filename||'DARF')).slice(0,5),newDarfSentMessageId:sent.id||''});
+    res.json({ok:true,history:next});
+  }catch(e){res.status(502).json({ok:false,error:e.message})}
+});
 app.get('/obligations/:id/summary',requireKey,async(req,res)=>{
   try{
     const id=String(req.params.id||'');if(!/^[A-Za-z0-9_-]+$/.test(id))return res.status(400).json({error:'Identificador inválido.'});
