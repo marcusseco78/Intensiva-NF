@@ -1,0 +1,28 @@
+name: Deploy Firebase Hosting
+
+on:
+  push:
+    branches: [current-app]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/firebase-hosting.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_INTENSIVA_NF }}
+          projectId: intensiva--nf
+          channelId: live
+          entryPoint: frontend
